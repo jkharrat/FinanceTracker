@@ -1,18 +1,12 @@
 import { Redirect } from 'expo-router';
-import { View, ActivityIndicator } from 'react-native';
+import { AuthLoadingScreen } from '../src/components/AuthLoadingScreen';
 import { useAuth } from '../src/context/AuthContext';
-import { useColors } from '../src/context/ThemeContext';
 
 export default function Index() {
   const { user, session, loading, isPasswordRecovery } = useAuth();
-  const colors = useColors();
 
   if (loading) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <AuthLoadingScreen />;
   }
 
   if (isPasswordRecovery) {

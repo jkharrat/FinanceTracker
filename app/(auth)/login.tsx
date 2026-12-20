@@ -18,6 +18,7 @@ import { Redirect, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../src/context/AuthContext';
+import { AuthLoadingScreen } from '../../src/components/AuthLoadingScreen';
 import { useColors } from '../../src/context/ThemeContext';
 import { ThemeColors } from '../../src/constants/colors';
 import PageTransition from '../../src/components/PageTransition';
@@ -144,7 +145,12 @@ export default function LoginScreen() {
     }, 120);
   }, [mode, slideAnim, formFade, formSlide]);
 
-  if (!loading && session && user) {
+  if (loading) {
+    // A saved sign-in is still being restored; don't flash the login form.
+    return <AuthLoadingScreen />;
+  }
+
+  if (session && user) {
     const route = user.role === 'admin' ? '/(admin)' : '/(kid)';
     return <Redirect href={route} />;
   }

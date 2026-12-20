@@ -1,5 +1,5 @@
-import { View, ActivityIndicator } from 'react-native';
 import { Stack, Redirect, usePathname } from 'expo-router';
+import { AuthLoadingScreen } from '../../src/components/AuthLoadingScreen';
 import { useAuth } from '../../src/context/AuthContext';
 import { useColors, useTheme, KidThemeScope } from '../../src/context/ThemeContext';
 import { stackScreenOptions, rootTitleOptions, modalScreenOptions } from '../../src/constants/navigation';
@@ -55,11 +55,7 @@ export default function AdminLayout() {
   const pathname = usePathname();
 
   if (loading) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <AuthLoadingScreen />;
   }
 
   if (!session || !user) {
