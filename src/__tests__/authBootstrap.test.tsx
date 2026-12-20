@@ -8,6 +8,8 @@ import { Text } from 'react-native';
 import { render, screen, waitFor } from '@testing-library/react-native';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AuthRetryableFetchError } from '@supabase/supabase-js';
 
 jest.mock('expo-linking', () => ({
   getInitialURL: jest.fn(() => Promise.resolve(null)),
@@ -130,5 +132,77 @@ describe('AuthProvider startup gate', () => {
     renderProvider();
 
     await waitFor(() => expect(screen.getByText('ready:anonymous')).toBeTruthy());
+  });
+});
+
+describe('AuthProvider returning-user restore', () => {
+  const STORAGE_KEY = 'sb-example-auth-token';
+  const SNAPSHOT_KEY = 'financetracker.auth-snapshot.v1';
+  const STORED_SESSION = {
+    access_token: 'access',
+    refresh_token: 'refresh',
+    expires_at: 0,
+    user: { id: 'user-1', email: 'parent@example.com' },
+  };
+  const SNAPSHOT = {
+    userId: 'user-1',
+    user: { role: 'admin', email: 'parent@example.com', displayName: 'Parent' },
+    profile: { id: 'user-1', role: 'admin', display_name: 'Parent', family_id: 'family-1', created_at: '' },
+    family: { id: 'family-1', name: 'Test Family' },
+  };
+  const storage = AsyncStorage as unknown as { getItem: jest.Mock; setItem: jest.Mock; removeItem: jest.Mock };
+  const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+    storage.getItem.mockImplementation(async (key: string) => {
+      if (key === STORAGE_KEY) return JSON.stringify(STORED_SESSION);
+      if (key === SNAPSHOT_KEY) return JSON.stringify(SNAPSHOT);
+      return null;
+    });
+  });
+
+  afterEach(() => {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = originalUrl;
+    storage.getItem.mockImplementation(() => Promise.resolve(null));
+  });
+
+  it('opens straight into the app from the saved sign-in while the network is slow', async () => {
+    authMock.getSession.mockImplementation(() => new Promise(() => {}));
+
+    renderProvider();
+
+    await waitFor(() => expect(screen.getByText('ready:admin')).toBeTruthy());
+  });
+
+  it('does not sign the user out when the token refresh hits a network error', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const gate = createInitializeGate();
+    gate.release();
+    mockProfileQueries(gate);
+    storage.getItem.mockImplementation(async () => null);
+
+    authMock.getSession
+      .mockResolvedValueOnce({
+        data: { session: null },
+        error: new AuthRetryableFetchError('Failed to fetch', 0),
+      })
+      .mockResolvedValue({ data: { session: SESSION }, error: null });
+
+    renderProvider();
+
+    // Still restoring rather than dropping to the login screen...
+    expect(screen.getByText('loading')).toBeTruthy();
+    // ...and signed in once the retry succeeds.
+    await waitFor(() => expect(screen.getByText('ready:admin')).toBeTruthy(), { timeout: 3000 });
+  });
+
+  it('forgets the saved sign-in when the session is gone', async () => {
+    authMock.getSession.mockResolvedValue({ data: { session: null }, error: null });
+
+    renderProvider();
+
+    await waitFor(() => expect(screen.getByText('ready:anonymous')).toBeTruthy());
+    await waitFor(() => expect(storage.removeItem).toHaveBeenCalledWith(SNAPSHOT_KEY));
   });
 });
